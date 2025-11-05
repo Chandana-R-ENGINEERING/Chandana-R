@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>BreakBuddy — Advanced Offline Prototype</title>
+  <style>
+    :root{
+      --bg1:#f7b733; --bg2:#fc4a1a;
+      --card:#ffffffcc;
+      --accent1:#6a11cb; --accent2:#2575fc;
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0;
+      min-height:100vh;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      font-family:Inter, "Poppins", system-ui, Arial;
+      background: radial-gradient(circle at 10% 10%, #a8edea 0%, #fed6e3 40%, #f6d365 100%);
+      color:#222;
+      padding:20px;
+    }
+
+    .card{
+      width:360px;
+      background:var(--card);
+      border-radius:18px;
+      padding:18px;
+      box-shadow:0 10px 30px rgba(30,30,60,0.12);
+      text-align:center;
+      position:relative;
+      overflow:hidden;
+    }
+
+    h1{margin:6px 0 2px; font-size:1.4rem}
+    p.lead{margin:0 0 12px; color:#444; font-size:0.95rem}
+
+    .controls{
+      display:flex; flex-direction:column; gap:10px; align-items:center;
+    }
+    .row{display:flex; gap:8px; align-items:center; justify-content:center}
+    input[type=number]{width:110px; padding:8px; border-radius:10px; border:1px solid #ddd; text-align:center}
+    button{
+      padding:10px 14px; border-radius:10px; border:none;
+      background:linear-gradient(90deg,var(--accent1),var(--accent2));
+      color:white; cursor:pointer; font-weight:600;
+      box-shadow:0 6px 14px rgba(100,60,200,0.15);
+    }
+    button.secondary{
+      background:#fff; color:var(--accent1); border:2px solid #eee;
+    }
+    label.switch{display:inline-block; position:relative; width:52px; height:30px}
+    label.switch input{display:none}
+    .slider{position:absolute; inset:0; background:#ccc; border-radius:30px; transition:0.25s}
+    .slider:before{content:""; position:absolute; left:4px; top:4px; width:22px; height:22px; background:white; border-radius:50%; transition:0.25s}
+    label.switch input:checked + .slider{background:#4caf50}
+    label.switch input:checked + .slider:before{transform:translateX(22px)}
+
+    .status{margin-top:8px; font-size:0.92rem; color:#333}
+
+    /* alert overlay */
+    .overlay{
+      position:fixed; inset:0; display:none; align-items:center; justify-content:center;
+      background:rgba(0,0,0,0.35); z-index:40;
+    }
+    .alert-box{
+      width:92%; max-width:420px; background:#fff; border-radius:16px; padding:18px; text-align:center;
+      box-shadow:0 25px 60px rgba(0,0,0,0.35);
+      transform:translateY(20px); animation:pop 0.35s ease;
+    }
+    @keyframes pop{from{opacity:0; transform:translateY(30px) scale(.98)} to{opacity:1; transform:translateY(0) scale(1)}}
+
+    .bigtxt{font-size:1.25rem; margin:6px 0}
+    .tip{color:#555; margin-bottom:12px}
+    .emojiRow{font-size:2.4rem; margin:8px 0; display:flex; gap:10px; justify-content:center}
+    .close{margin-top:8px; background:linear-gradient(90deg,#ff758c,#ff416c); padding:10px 16px; border-radius:10px; border:none; color:white; cursor:pointer}
+
+    /* small animated SVG containers */
+    .anim-wrap{width:180px; height:120px; margin:0 auto 10px; display:flex; align-items:center; justify-content:center}
+    svg{width:100%; height:100%}
+
+    /* small visual for resume */
+    .resume-bounce{animation:resumeMove 1.6s ease-in-out infinite}
+    @keyframes resumeMove{0%{transform:translateY(0)}50%{transform:translateY(-8px)}100%{transform:translateY(0)}}
+
+    footer{position:absolute; left:18px; bottom:12px; font-size:0.78rem; color:#3338}
+    .small{font-size:0.82rem; color:#444}
+
+    /* responsive tweak */
+    @media (max-width:420px){
+      .card{width:94vw; padding:16px}
+    }
+  </style>
+</head>
+<body>
+  <div class="card" role="main" aria-label="BreakBuddy">
+    <h1>💖 BreakBuddy</h1>
+    <p class="lead">Smart screen-time alerts — protect neck & back. (Demo uses seconds)</p>
+
+    <div class="controls">
+      <div class="row">
+        <div>
+          <div class="small">Enable Alerts</div>
+          <label class="switch" title="Toggle alerts">
+            <input type="checkbox" id="enableToggle" aria-label="Enable alerts">
+            <span class="slider"></span>
+          </label>
+        </div>
+      </div>
+
+      <div class="row">
+        <div class="small">Set limit (seconds)</div>
+        <input id="limitInput" type="number" min="5" value="25" aria-label="Time limit in seconds">
+      </div>
+
+      <div class="row">
+        <button id="startBtn">▶️ Start Tracking</button>
+        <button id="stopBtn" class="secondary" style="display:none">⏹️ Stop</button>
+      </div>
+
+      <div class="status" id="status">Status: Idle</div>
+    </div>
+
+    <footer>Made with HTML • CSS • JavaScript • Notification & Audio API</footer>
+  </div>
+
+  <!-- overlay alert showing animation & tip -->
+  <div class="overlay" id="overlay" aria-hidden="true">
+    <div class="alert-box" role="dialog" aria-modal="true">
+      <div class="anim-wrap" id="animWrap" aria-hidden="true">
+        <!-- SVGs get inserted here by JS depending on break type -->
+      </div>
+      <div class="bigtxt" id="alertTitle">⏰ Time for a Break!</div>
+      <div class="tip" id="alertTip">Take a short stretch</div>
+      <div class="emojiRow" id="emojiRow">🌼 💧 💪</div>
+      <button class="close" id="ackBtn">Got it — Resume</button>
+    </div>
+  </div>
+
+<script>
+/*  BreakBuddy offline advanced prototype
+    - Works in Notepad+Chrome
+    - Uses Notification API (requests permission)
+    - Uses WebAudio to synthesize distinct sounds offline
+    - Uses SVG + CSS animations inserted locally (no external assets)
+    - Supports enable/disable, custom time
+*/
+
+/* --- helpers: audio synth for different cues --- */
+const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+function playTone(freq, type='sine', duration=0.35, gain=0.18) {
+  const o = audioCtx.createOscillator();
+  const g = audioCtx.createGain();
+  o.type = type;
+  o.frequency.value = freq;
+  g.gain.value = gain;
+  o.connect(g); g.connect(audioCtx.destination);
+  o.start();
+  // simple decay
+  g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+  setTimeout(()=>{ try{ o.stop(); }catch(e){} }, (duration+0.02)*1000);
+}
+
+/* distinct little effect sequences for types */
+function soundFor(type) {
+  // small melodies per type
+  if (type==='stretch') {
+    playTone(520,'sine',0.12,0.12);
+    setTimeout(()=>playTone(660,'sine',0.16,0.12),120);
+    setTimeout(()=>playTone(520,'sine',0.16,0.10),280);
+  } else if (type==='hydrate') {
+    playTone(480,'triangle',0.12,0.12);
+    setTimeout(()=>playTone(720,'triangle',0.12,0.12),120);
+    setTimeout(()=>playTone(880,'sine',0.08,0.08),260);
+  } else if (type==='eye') {
+    playTone(660,'sine',0.12,0.12);
+    setTimeout(()=>playTone(740,'sine',0.12,0.1),120);
+  } else if (type==='resume') {
+    // short happy jingle
+    playTone(740,'sine',0.08,0.12);
+    setTimeout(()=>playTone(880,'sine',0.08,0.12),100);
+    setTimeout(()=>playTone(1040,'sine',0.09,0.08),200);
+  } else {
+    playTone(520);
+  }
+}
+
+/* --- SVG animation generators (inline, local) --- */
+function svgStretch() {
+  // shoulder roll + arm stretch simplified SVG animation
+  return `
+  <svg viewBox="0 0 220 140" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Stretch animation">
+    <defs>
+      <linearGradient id="g1" x1="0" x2="1">
+        <stop offset="0" stop-color="#ffd1dc"/><stop offset="1" stop-color="#a1c4fd"/>
+      </linearGradient>
+    </defs>
+    <rect x="0" y="0" width="220" height="140" rx="12" fill="url(#g1)" opacity="0.35"/>
+    <g transform="translate(30,20)">
+      <circle cx="40" cy="20" r="12" fill="#fff" stroke="#222" stroke-opacity="0.08"/>
+      <rect x="28" y="34" rx="8" width="24" height="40" fill="#fff" stroke="#222" stroke-opacity="0.08"/>
+      <!-- arm -->
+      <rect id="arm" x="52" y="40" rx="6" width="12" height="8" fill="#fff" stroke="#222" stroke-opacity="0.08" transform-origin="58px 44px" style="transform-box:fill-box; animation:armMove 1.6s ease-in-out infinite"/>
+    </g>
+    <style>
+      @keyframes armMove {
+        0%{transform:rotate(0deg)}
+        50%{transform:rotate(-28deg) translate(-6px,-4px)}
+        100%{transform:rotate(0deg)}
+      }
+    </style>
+  </svg>`;
+}
+
+function svgHydrate() {
+  return `
+  <svg viewBox="0 0 220 140" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Drink water animation">
+    <rect x="0" y="0" width="220" height="140" rx="12" fill="#e0f7ff" opacity="0.5"/>
+    <g transform="translate(50,20)">
+      <rect x="0" y="30" rx="10" width="46" height="62" fill="#fff" stroke="#b1e6ff"/>
+      <path id="water" d="M4 46 C16 40 30 52 42 46 L42 86 L4 86 Z" fill="#7fd3ff" opacity="0.95" style="animation:waterWave 1.2s ease-in-out infinite"/>
+      <style>
+        @keyframes waterWave {
+          0%{transform:translateY(0)}
+          50%{transform:translateY(-4px)}
+          100%{transform:translateY(0)}
+        }
+      </style>
+      <g transform="translate(66,10)">
+        <rect x="0" y="18" width="12" height="36" rx="3" fill="#fff" stroke="#b1e6ff" transform-origin="6px 36px" style="transform-box:fill-box; animation:pour 1.6s ease-in-out infinite"/>
+        <style>
+        @keyframes pour {0%{transform:rotate(0deg)}50%{transform:rotate(-18deg)}100%{transform:rotate(0deg)}}
+        </style>
+      </g>
+    </g>
+  </svg>`;
+}
+
+function svgEye() {
+  return `
+  <svg viewBox="0 0 220 140" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Eye relax animation">
+    <rect x="0" y="0" width="220" height="140" rx="12" fill="#fff2e6" opacity="0.6"/>
+    <g transform="translate(24,24)">
+      <ellipse cx="66" cy="40" rx="52" ry="26" fill="#fff" stroke="#f2c6a6"/>
+      <circle cx="66" cy="40" r="10" fill="#2b2b52" style="animation:eyeBlink 3s linear infinite"/>
+      <style>
+        @keyframes eyeBlink {
+          0%{r:10}
+          45%{r:10}
+          50%{r:2}
+          55%{r:10}
+          100%{r:10}
+        }
+      </style>
+    </g>
+  </svg>`;
+}
+
+function svgResume() {
+  return `
+  <svg viewBox="0 0 220 140" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Resume work animation">
+    <rect x="0" y="0" width="220" height="140" rx="12" fill="#e9ffea" opacity="0.6"/>
+    <g transform="translate(40,20)">
+      <rect x="0" y="24" width="120" height="72" rx="8" fill="#fff" stroke="#bce6c6"/>
+      <rect x="8" y="34" width="104" height="10" rx="3" fill="#dff7e7"/>
+      <rect x="8" y="52" width="70" height="8" rx="3" fill="#dff7e7"/>
+      <circle cx="20" cy="70" r="8" fill="#fff" stroke="#bce6c6" class="resume-bounce"/>
+    </g>
+    <style>
+      .resume-bounce{animation:resumeMove 1.2s ease-in-out infinite}
+    </style>
+  </svg>`;
+}
+
+/* --- main logic --- */
+const enableToggle = document.getElementById('enableToggle');
+const limitInput = document.getElementById('limitInput');
+const startBtn = document.getElementById('startBtn');
+const stopBtn = document.getElementById('stopBtn');
+const status = document.getElementById('status');
+const overlay = document.getElementById('overlay');
+const animWrap = document.getElementById('animWrap');
+const alertTitle = document.getElementById('alertTitle');
+const alertTip = document.getElementById('alertTip');
+const emojiRow = document.getElementById('emojiRow');
+const ackBtn = document.getElementById('ackBtn');
+
+let timerId = null;
+let running = false;
+let currentType = null;
+const types = ['stretch','hydrate','eye','resume']; // rotates through types
+
+// notification permission
+if ('Notification' in window && Notification.permission !== 'granted') {
+  Notification.requestPermission().catch(()=>{});
+}
+
+startBtn.addEventListener('click', ()=>{
+  if (!enableToggle.checked) {
+    alert('Please enable alerts using the switch to start tracking.');
+    return;
+  }
+  if (running) return;
+  running = true;
+  startBtn.style.display='none';
+  stopBtn.style.display='inline-block';
+  status.textContent = '⏳ Tracking...';
+  scheduleNext();
+});
+
+stopBtn.addEventListener('click', ()=>stopTracking());
+
+function stopTracking() {
+  running=false;
+  startBtn.style.display='inline-block';
+  stopBtn.style.display='none';
+  status.textContent = 'Stopped';
+  if (timerId) { clearTimeout(timerId); timerId=null; }
+}
+
+/* choose next break type in round-robin */
+let idx = 0;
+function nextType() { const t = types[idx % types.length]; idx++; return t; }
+
+function scheduleNext(){
+  if (!running) return;
+  const seconds = Math.max(5, parseInt(limitInput.value) || 25);
+  timerId = setTimeout(()=>triggerBreak(nextType()), seconds*1000);
+}
+
+/* messages/tips per type */
+const tips = {
+  'stretch': 'Stand up and do shoulder rolls & arm stretches 🧘‍♀️',
+  'hydrate': 'Grab a glass of water — hydrate! 💧',
+  'eye': 'Look 20 feet away for 20 seconds and blink slowly 👀',
+  'resume': 'Ready to continue? Take a deep breath & start again ✨'
+};
+
+const emojis = {
+  'stretch':'🧘‍♀️ 💪',
+  'hydrate':'💧 🥤',
+  'eye':'👁️ 👀',
+  'resume':'🔁 ✅'
+};
+
+function triggerBreak(type) {
+  currentType = type;
+  // show overlay with animation & tip
+  animWrap.innerHTML = (type==='stretch')?svgStretch() : (type==='hydrate')?svgHydrate() : (type==='eye')?svgEye() : svgResume();
+  alertTitle.textContent = (type==='resume')? 'Time to Resume' : 'Time for a Break!';
+  alertTip.textContent = tips[type];
+  emojiRow.textContent = emojis[type];
+  overlay.style.display = 'flex';
+  overlay.setAttribute('aria-hidden','false');
+  // play associated sound
+  soundFor(type);
+  // desktop notification
+  if (Notification.permission === 'granted') {
+    const n = new Notification('BreakBuddy', { body: tips[type], icon: undefined });
+    // auto-close notifications after 5s where supported
+    setTimeout(()=>{ try{ n.close(); }catch(e){} }, 5000);
+  }
+}
+
+/* ack & resume */
+ackBtn.addEventListener('click', ()=>{
+  overlay.style.display='none';
+  overlay.setAttribute('aria-hidden','true');
+  // if 'resume' was shown, we treat it as polishing moment and resume normally
+  if (currentType==='resume') {
+    // little jingle
+    soundFor('resume');
+  }
+  // schedule next only if running
+  if (running) scheduleNext();
+});
+
+/* accessibility: allow ESC to close overlay */
+document.addEventListener('keydown',(e)=>{
+  if (e.key==='Escape' && overlay.style.display==='flex') {
+    ackBtn.click();
+  }
+});
+
+/* page visibility: pause when tab hidden to mimic real device (optional) */
+document.addEventListener('visibilitychange', ()=>{
+  if (document.hidden && timerId) {
+    // pause: clear timer and remember remaining? for simplicity we stop and require restart
+    // (Design choice: keep demo simple)
+    clearTimeout(timerId);
+    timerId=null;
+    status.textContent = 'Paused (tab hidden) — click Start to continue';
+    running=false;
+    startBtn.style.display='inline-block';
+    stopBtn.style.display='none';
+  }
+});
+
+/* Done - helpful instructions in console */
+console.log('BreakBuddy (offline) loaded. Use enable switch, set seconds, and click Start Tracking.');
+</script>
+</body>
+</html>
